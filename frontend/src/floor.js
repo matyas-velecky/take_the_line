@@ -7,14 +7,17 @@ export const BOARD_HALF = BOARD_SIZE / 2;
 export function makeFloor() {
     // BoxGeometry gives the floor all six faces, so the player can cross onto it.
     const geometry = new THREE.BoxGeometry(BOARD_SIZE, BOARD_SIZE, BOARD_SIZE);
-    // A darker, reflective floor keeps the arena readable while catching the blue key lights.
-    const material = new THREE.MeshPhongMaterial({
+    // A plain, low-opacity purple shell keeps the cube visible without hiding the grid.
+    const material = new THREE.MeshBasicMaterial({
         color: 0x25164f,
-        specular: 0x91dbff,
-        shininess: 54,
-        side: THREE.FrontSide,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        side: THREE.DoubleSide,
     });
-    return new THREE.Mesh(geometry, material);
+    const cube = new THREE.Mesh(geometry, material);
+    cube.renderOrder = -1;
+    return cube;
 }
 
 export function makeGrid() {
