@@ -16,6 +16,7 @@ fastapi_app = FastAPI()
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
 frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
+# Shared movement and timing constants keep server simulation predictable.
 PLAYER_SPEED = 25.0
 TURN_SPEED = 3.5
 MAX_TRAIL_SEGMENTS = 1200
@@ -42,6 +43,7 @@ ALLOWED_KEYS = frozenset(
 
 
 def new_player(number, color):
+    # Player one starts on the left; player two starts mirrored on the right.
     x = -20.0 if number == 1 else 20.0
     return {
         "position": [x, SURFACE_LEVEL, 0.0],
@@ -61,12 +63,14 @@ def new_player(number, color):
 
 
 def new_room(room_id):
+    # A room owns participants, player state, countdown state, and match outcome.
     return {
         "id": room_id,
         "participants": {},
         "players": {
-            1: new_player(1, "#ff0000"),
-            2: new_player(2, "#00ffff"),
+            # Purple and light blue are the two default player identities.
+            1: new_player(1, "#a78bfa"),
+            2: new_player(2, "#79dfff"),
         },
         "winner": None,
         "started": False,
@@ -107,6 +111,7 @@ def reset_room(room):
 
 
 def state_payload(room):
+    # Build only serializable state needed by clients; monotonic timers calculate jumps.
     now = time.monotonic()
     payload = {
         "room": room["id"],
@@ -146,6 +151,7 @@ def state_payload(room):
 
 
 def point_segment_distance_squared(position, segment):
+    # Clamp the closest-point calculation to the segment instead of its infinite line.
     ax, ay, az, bx, by, bz = segment[:6]
     px, py, pz = position
     dx = bx - ax
@@ -177,6 +183,7 @@ def point_segment_distance_squared(position, segment):
 
 
 def hit_trail(room, player_number, ignore_recent=0):
+    # Check every room trail in a padded bounding box before exact segment distance testing.
     position = room["players"][player_number]["position"]
     px, py, pz = position
     collision_distance_squared = 1.4 * 1.4
@@ -243,6 +250,7 @@ def rotate_vector(vector, axis, angle):
 
 
 def append_trail_segment(player, end, normal):
+    # Store one line segment per movement step and send only newly added segments to clients.
     start = player["last_trail"]
     distance_squared = sum((end[index] - start[index]) ** 2 for index in range(3))
     if distance_squared < 1e-8:
@@ -254,6 +262,7 @@ def append_trail_segment(player, end, normal):
 
 
 def move_on_cube(player, distance):
+    # Move across the current face, then rotate position/forward/normal at cube edges.
     position = player["position"]
     normal = player["normal"]
     forward = player["forward"]
@@ -297,6 +306,7 @@ def move_on_cube(player, distance):
 
 
 async def emit_room_state(room):
+    # Emit state once, then clear incremental trail updates until the next movement step.
     await sio.emit("state", state_payload(room), room=room["id"])
     room["trails_reset"] = False
     for player in room["players"].values():
@@ -308,6 +318,7 @@ def valid_player_name(name):
 
 
 async def assign_to_room(sid, room, name):
+    # Assign the first open slot, join the Socket.IO room, and start countdown when full.
     player_number = next(
         number for number in (1, 2) if number not in room["participants"]
     )
@@ -343,11 +354,13 @@ def health():
 
 @sio.event
 async def connect(sid, environ):
+    # Socket.IO records connection; room membership is established by create/join events.
     return None
 
 
 @sio.event
 async def create_room(sid, data):
+    # Validate that the socket is free and has a usable name before creating a room.
     if sid in sid_to_room:
         await emit_room_error(sid, "You are already in a room.")
         return
@@ -370,6 +383,7 @@ async def create_room(sid, data):
 
 @sio.event
 async def join_room(sid, data):
+    # Joining is separate from creation so invalid codes return targeted lobby errors.
     if sid in sid_to_room:
         await emit_room_error(sid, "You are already in a room.")
         return
@@ -396,6 +410,7 @@ async def join_room(sid, data):
 
 @sio.event
 async def disconnect(sid):
+    # Remove this player's slot and delete an empty room; reset a remaining opponent.
     player_number = sid_to_player.pop(sid, None)
     room_id = sid_to_room.pop(sid, None)
     room = rooms.get(room_id)
@@ -411,6 +426,7 @@ async def disconnect(sid):
 
 @sio.event
 async def input(sid, data):
+    # Replace, rather than merge, held keys so releasing a key stops its turn immediately.
     player_number = sid_to_player.get(sid)
     room = rooms.get(sid_to_room.get(sid))
     if player_number is None or room is None:
@@ -427,6 +443,7 @@ async def input(sid, data):
 
 @sio.event
 async def action(sid, data):
+    # Jump and boost both use monotonic deadlines to enforce their cooldowns.
     player_number = sid_to_player.get(sid)
     room = rooms.get(sid_to_room.get(sid))
     if (
@@ -450,6 +467,7 @@ async def action(sid, data):
 
 @sio.event
 async def set_color(sid, data):
+    # Only accept a strict six-digit hex color from the owning socket.
     player_number = sid_to_player.get(sid)
     room = rooms.get(sid_to_room.get(sid))
     color = data.get("color", "") if isinstance(data, dict) else ""
@@ -474,6 +492,7 @@ async def restart(sid):
 
 
 async def game_loop():
+    # The background loop advances every room at 60 Hz and emits state at 30 Hz.
     tick_count = 0
     while True:
         await asyncio.sleep(1 / TICK_RATE)
@@ -482,6 +501,7 @@ async def game_loop():
         delta = 1 / TICK_RATE
 
         for room in list(rooms.values()):
+            # Countdown transitions are independent of player movement and collision checks.
             if room["countdown_deadline"] is not None:
                 if time.monotonic() >= room["countdown_deadline"]:
                     room["countdown_deadline"] = None
@@ -537,10 +557,12 @@ async def game_loop():
 
                 speed = PLAYER_SPEED * (2 if player["boost_until"] > now else 1)
                 move_on_cube(player, speed * delta)
+                # Append a segment after each movement step, including edge crossings.
                 append_trail_segment(player, player["position"], player["normal"])
 
             position_one = room["players"][1]["position"]
             position_two = room["players"][2]["position"]
+            # Head proximity counts as a draw even before trail collision checks run.
             if sum(
                 (position_one[index] - position_two[index]) ** 2
                 for index in range(3)

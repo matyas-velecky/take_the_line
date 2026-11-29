@@ -1,16 +1,25 @@
 import * as THREE from "three";
 
+// The arena is a 75-unit cube; its half-size is reused by the server and player code.
 export const BOARD_SIZE = 75;
 export const BOARD_HALF = BOARD_SIZE / 2;
 
 export function makeFloor() {
+    // BoxGeometry gives the floor all six faces, so the player can cross onto it.
     const geometry = new THREE.BoxGeometry(BOARD_SIZE, BOARD_SIZE, BOARD_SIZE);
-    const material = new THREE.MeshBasicMaterial({ color: 0x080818 });
+    // A darker, reflective floor keeps the arena readable while catching the blue key lights.
+    const material = new THREE.MeshPhongMaterial({
+        color: 0x25164f,
+        specular: 0x91dbff,
+        shininess: 54,
+        side: THREE.FrontSide,
+    });
     return new THREE.Mesh(geometry, material);
 }
 
 export function makeGrid() {
     const gridGroup = new THREE.Group();
+    // Each Euler rotates one copy of the grid onto a face of the cube.
     const faceRotations = [
         new THREE.Euler(0, 0, 0),
         new THREE.Euler(Math.PI, 0, 0),
@@ -28,12 +37,13 @@ export function makeGrid() {
         new THREE.Vector3(-1, 0, 0),
     ];
 
+    // Place the same grid pattern on every exterior face with a small inset offset.
     for (let index = 0; index < faceRotations.length; index++) {
         const grid = new THREE.GridHelper(
             BOARD_SIZE,
             15,
-            0x00ffff,
-            0x004466
+            0x79dfff,
+            0x6c4fa3
         );
         grid.rotation.copy(faceRotations[index]);
         grid.position.copy(faceNormals[index]).multiplyScalar(BOARD_HALF + 0.04);
@@ -45,7 +55,7 @@ export function makeGrid() {
 
 export function makeArenaBorder() {
     const border = new THREE.Group();
-    const material = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+    const material = new THREE.MeshBasicMaterial({ color: 0x79dfff });
     const edgeGeometry = [
         new THREE.BoxGeometry(BOARD_SIZE + 0.25, 0.25, 0.25),
         new THREE.BoxGeometry(0.25, BOARD_SIZE + 0.25, 0.25),

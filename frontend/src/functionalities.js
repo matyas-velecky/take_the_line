@@ -1,6 +1,8 @@
 export function updateMatchStatus(state, elements) {
+    // Keep match status UI logic separate from the Socket.IO state synchronization.
     const { gameOverScreen, title, restartButton } = elements;
 
+    // A winner or draw replaces the normal game view with the result overlay.
     if (state.winner) {
         title.textContent =
             state.winner === 'Draw' ? 'Draw!' : `${state.winner} Wins!`;
@@ -11,6 +13,7 @@ export function updateMatchStatus(state, elements) {
     }
 
     restartButton.style.display = 'none';
+    // Hide the waiting overlay once the server starts the countdown's match.
     if (state.started) {
         gameOverScreen.dataset.waiting = 'false';
         gameOverScreen.style.display = 'none';

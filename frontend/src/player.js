@@ -6,6 +6,7 @@ import { BOARD_HALF } from "./floor";
 const MAX_TRAIL_SEGMENTS = 1200;
 
 function orientationQuaternion(forwardValues, normalValues) {
+    // Build a local coordinate frame so the player stays aligned with the cube face.
     const forward = new THREE.Vector3(...forwardValues).normalize();
     const normal = new THREE.Vector3(...normalValues).normalize();
     const right = new THREE.Vector3().crossVectors(normal, forward).normalize();
@@ -15,6 +16,7 @@ function orientationQuaternion(forwardValues, normalValues) {
 
 export class Player {
     constructor(x, y, z, col) {
+        // The visible rider and its trail share the player's selected color.
         const geometry = new THREE.BoxGeometry(2, 2, 2);
         const material = new THREE.MeshBasicMaterial({ color: col });
 
@@ -56,6 +58,7 @@ export class Player {
     }
 
     setServerState(position, forward, normal, jumpHeight) {
+        // Server values are copied as targets; animation smoothly catches up to them.
         this.targetNormal.set(...normal).normalize();
         this.targetForward.set(...forward).normalize();
         this.targetPosition.set(
@@ -79,6 +82,7 @@ export class Player {
     interpolate(delta) {
         if (!this.hasServerState) return;
 
+        // Snap orientation immediately when crossing a face, but smoothly move on flat faces.
         const blend = 1 - Math.exp(-18 * delta);
         const crossedFace = this.surfaceNormal.dot(this.targetNormal) < 0.999;
         if (crossedFace) {
@@ -94,6 +98,7 @@ export class Player {
 
     syncTrail(segments, reset = false) {
         const updatedIndices = [];
+        // Instanced meshes keep trail updates efficient even as the history grows.
         if (reset) {
             this.trailMesh.count = 0;
             this.trailWriteIndex = 0;
@@ -161,6 +166,7 @@ export class Player {
     }
 
     reset(x = -20, z = 0) {
+        // Restore the rider to player one/left-position defaults and clear its trail buffer.
         this.mesh.position.set(x, BOARD_HALF + 1, z);
         this.surfaceNormal.set(0, 1, 0);
         this.forward.set(x <= 0 ? 1 : -1, 0, 0);

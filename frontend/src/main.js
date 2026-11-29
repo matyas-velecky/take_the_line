@@ -6,7 +6,9 @@ import { Player } from './player';
 import { showMatchStopped, updateMatchStatus } from './functionalities';
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x050510);
+// Use the same deep-purple base in Three.js and CSS for a seamless arena backdrop.
+scene.background = new THREE.Color(0x08051a);
+scene.fog = new THREE.FogExp2(0x08051a, 0.004);
 
 const camera = new THREE.PerspectiveCamera(
     75,
@@ -18,15 +20,26 @@ const cameraClock = new THREE.Clock();
 const cameraPosition = new THREE.Vector3();
 const cameraLookTarget = new THREE.Vector3();
 
+// The renderer owns the arena canvas while HTML elements provide lobby and status UI.
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 
+// Soft hemisphere and directional lights create the requested light-shaded purple arena.
+scene.add(new THREE.HemisphereLight(0x82dfff, 0x17092f, 2.0));
+const arenaKeyLight = new THREE.DirectionalLight(0xb9a1ff, 2.2);
+arenaKeyLight.position.set(-24, 52, 28);
+scene.add(arenaKeyLight);
+const arenaFillLight = new THREE.DirectionalLight(0x79dfff, 1.15);
+arenaFillLight.position.set(38, 18, -30);
+scene.add(arenaFillLight);
+
 const socket = io();
 
-const playerOne = new Player(-20, BOARD_HALF + 1, 0, 0xFF0000);
-const playerTwo = new Player(20, BOARD_HALF + 1, 0, 0x00FFFF);
+// Local and remote players are both represented by the same lightweight mesh class.
+const playerOne = new Player(-20, BOARD_HALF + 1, 0, 0xA78BFA);
+const playerTwo = new Player(20, BOARD_HALF + 1, 0, 0x79DFFF);
 let localPlayerNumber = null;
 let localRoomId = null;
 let matchInProgress = false;
@@ -40,13 +53,14 @@ scene.add(playerOne.trailGroup);
 scene.add(playerTwo.mesh);
 scene.add(playerTwo.trailGroup);
 
+// Overlay shown while waiting, countdown-running, or after a match ends.
 const gameOverScreen = document.createElement('div');
 gameOverScreen.style.cssText = `
     position: fixed;
     inset: 0;
     display: none;
     place-items: center;
-    background: rgba(5, 5, 16, 0.82);
+    background: rgba(8, 5, 26, 0.82);
     color: white;
     font-family: sans-serif;
     z-index: 10;
@@ -69,9 +83,9 @@ pointerLockHint.style.cssText = `
     display: none;
     transform: translateX(-50%);
     padding: 8px 12px;
-    border: 1px solid #176171;
+    border: 1px solid #7867ad;
     border-radius: 6px;
-    background: rgba(5, 5, 16, 0.8);
+    background: rgba(8, 5, 26, 0.82);
     color: white;
     font: 13px sans-serif;
     pointer-events: none;
@@ -87,9 +101,9 @@ settingsPanel.style.cssText = `
     display: grid;
     gap: 8px;
     padding: 12px 16px;
-    border: 1px solid #176171;
+    border: 1px solid #7867ad;
     border-radius: 8px;
-    background: rgba(5, 5, 16, 0.88);
+    background: rgba(18, 10, 48, 0.9);
     color: white;
     font: 14px sans-serif;
     z-index: 11;
@@ -100,7 +114,7 @@ settingsPanel.innerHTML = `
     <button id="copy-room-code" type="button" style="display: none">Copy room code</button>
     <label style="display: flex; align-items: center; gap: 10px">
         Player color
-        <input id="player-color" type="color" value="#ff0000" aria-label="Player color">
+        <input id="player-color" type="color" value="#a78bfa" aria-label="Player color">
     </label>
 `;
 document.body.appendChild(settingsPanel);
@@ -153,6 +167,7 @@ lobbyPanel.innerHTML = `
 `;
 document.body.appendChild(lobbyPanel);
 
+// Room and name preferences are remembered locally so reconnecting is faster.
 const nameInput = document.querySelector('#player-name');
 nameInput.value = localStorage.getItem('playerName') || '';
 const createRoomButton = document.querySelector('#create-room');
@@ -210,8 +225,8 @@ restartButton.style.cssText = `
     padding: 12px 20px;
     border: 0;
     border-radius: 6px;
-    background: #00ffff;
-    color: #050510;
+    background: #79dfff;
+    color: #10052a;
     font: bold 16px sans-serif;
     cursor: pointer;
 `;
@@ -230,6 +245,7 @@ const matchStatusElements = {
 function updateDrivingCamera(delta, snap = false) {
     if (localPlayerNumber === null) return;
 
+    // Position the chase camera behind the rider and rotate "up" to the current face normal.
     const localPlayer = localPlayerNumber === 1 ? playerOne : playerTwo;
     const position = localPlayer.mesh.position;
     const forward = localPlayer.forward;
@@ -288,6 +304,7 @@ document.addEventListener('pointerlockerror', () => {
     pointerLockHint.style.display = matchInProgress ? 'block' : 'none';
 });
 
+// Recover cleanly from invalid room joins without resetting the lobby form.
 socket.on('room_error', ({ message }) => {
     lobbyError.textContent = message;
     createRoomButton.disabled = false;
@@ -302,7 +319,7 @@ socket.on('assigned', ({ player, room, name }) => {
     joinRoomButton.disabled = false;
     const localPlayer = localPlayerNumber === 1 ? playerOne : playerTwo;
     updateDrivingCamera(0, true);
-    const selectedColor = storedColor || (player === 1 ? '#ff0000' : '#00ffff');
+    const selectedColor = storedColor || (player === 1 ? '#a78bfa' : '#79dfff');
     colorInput.value = selectedColor;
     localPlayer.setColor(selectedColor);
     socket.emit('set_color', { color: selectedColor });
@@ -322,6 +339,7 @@ document.querySelector('#copy-room-code').addEventListener('click', async () => 
 });
 
 socket.on('state', (state) => {
+    // Match status controls pointer lock and the waiting/result overlay.
     matchInProgress = state.started && !state.winner;
     if (!matchInProgress && document.pointerLockElement === renderer.domElement) {
         document.exitPointerLock();
@@ -351,6 +369,7 @@ socket.on('disconnect', () => {
 });
 
 window.addEventListener('keydown', (event) => {
+    // Do not steal typing input or keyboard shortcuts from lobby fields.
     if (event.target instanceof HTMLElement && event.target.isContentEditable) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
 
@@ -380,6 +399,7 @@ window.addEventListener('keyup', (event) => {
 });
 
 window.addEventListener('blur', () => {
+    // Clearing held keys prevents a stuck turn or movement state after tabbing away.
     if (pressedKeys.size === 0) return;
     pressedKeys.clear();
     socket.emit('input', { keys: [] });
