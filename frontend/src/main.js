@@ -4,7 +4,9 @@ import { io } from 'socket.io-client';
 import {
     BOARD_HALF,
     animateObstacleMotion,
+    animateCoins,
     makeArenaBorder,
+    makeCoins,
     makeFloor,
     makeGrid,
     makeObstacles,
@@ -54,6 +56,8 @@ let matchInProgress = false;
 let pressedKeys = new Set();
 let obstacleGroup = null;
 let obstacleLayoutKey = null;
+let coinGroup = null;
+let coinLayoutKey = null;
 
 scene.add(makeFloor());
 scene.add(makeGrid());
@@ -110,6 +114,8 @@ settingsPanel.style.cssText = `
     left: 16px;
     display: grid;
     gap: 8px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
     padding: 12px 16px;
     border: 1px solid #7867ad;
     border-radius: 8px;
@@ -120,6 +126,9 @@ settingsPanel.style.cssText = `
 `;
 settingsPanel.innerHTML = `
     <strong id="room-status">Finding an opponent...</strong>
+    <span id="match-score">Scores: waiting for players</span>
+    <strong>Leaderboard</strong>
+    <ol id="leaderboard-list"><li>Loading scores...</li></ol>
     <span id="room-code-display"></span>
     <button id="copy-room-code" type="button" style="display: none">Copy room code</button>
     <button id="music-toggle" type="button">Mute music</button>
@@ -154,6 +163,7 @@ lobbyPanel.innerHTML = `
                 </span>
             </div>
             <p class="controls-note">Both players can use either key set. Riders move automatically; hold left/right to turn, or up/down to steer across the current face. Cross an edge to ride onto the next face.</p>
+            <p class="controls-note">Collect the gold coins for 10 points each. Your score is saved to the leaderboard.</p>
             <div class="controls-row action-control">
                 <span>Jump over trails</span>
                 <span class="key-group"><kbd>SPACE</kbd></span>
@@ -400,6 +410,18 @@ socket.on('state', (state) => {
         }
         setObstacleMotionTargets(obstacleGroup, state.obstacles);
     }
+    if (Array.isArray(state.coins)) {
+        const layoutKey = JSON.stringify(state.coins);
+        if (layoutKey !== coinLayoutKey) {
+            if (coinGroup) {
+                scene.remove(coinGroup);
+                coinGroup.userData.dispose();
+            }
+            coinGroup = makeCoins(state.coins);
+            scene.add(coinGroup);
+            coinLayoutKey = layoutKey;
+        }
+    }
     // Match status controls pointer lock and the waiting/result overlay.
     matchInProgress = state.started && !state.winner;
     if (!matchInProgress && document.pointerLockElement === renderer.domElement) {
@@ -417,12 +439,31 @@ socket.on('state', (state) => {
         player.syncTrail(playerState.trail_updates, state.trails_reset);
         player.gameOver = playerState.game_over;
     }
+    document.querySelector('#match-score').textContent = `Scores: ${Object.values(state.players)
+        .map((playerState) => `${playerState.name} ${playerState.score}`)
+        .join(' · ')}`;
 
     updateMatchStatus(state, matchStatusElements);
     pointerLockHint.style.display =
         matchInProgress && document.pointerLockElement !== renderer.domElement
             ? 'block'
             : 'none';
+});
+
+socket.on('leaderboard', (entries) => {
+    const leaderboardList = document.querySelector('#leaderboard-list');
+    leaderboardList.replaceChildren();
+    if (!Array.isArray(entries) || entries.length === 0) {
+        const emptyItem = document.createElement('li');
+        emptyItem.textContent = 'No scores yet';
+        leaderboardList.append(emptyItem);
+        return;
+    }
+    for (const entry of entries) {
+        const item = document.createElement('li');
+        item.textContent = `${entry.name} — ${entry.score}`;
+        leaderboardList.append(item);
+    }
 });
 
 socket.on('disconnect', () => {
@@ -469,6 +510,7 @@ window.addEventListener('blur', () => {
 function animate() {
     const delta = cameraClock.getDelta();
     animateObstacleMotion(obstacleGroup, delta);
+    animateCoins(coinGroup, delta);
     playerOne.interpolate(delta);
     playerTwo.interpolate(delta);
     updateDrivingCamera(delta);

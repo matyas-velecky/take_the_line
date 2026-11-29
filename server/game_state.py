@@ -92,6 +92,59 @@ def generate_obstacles():
     return obstacles
 
 
+def generate_coins(obstacles):
+    rng = random.Random(secrets.randbits(64))
+    coins = []
+    faces = ("top", "bottom", "front", "back", "left", "right")
+
+    for face in faces:
+        face_obstacles = [item for item in obstacles if item["face"] == face]
+        face_coins = []
+        for coin_index in range(2):
+            for _ in range(1000):
+                limit = BOARD_HALF - 4.0
+                u = rng.uniform(-limit, limit)
+                v = rng.uniform(-limit, limit)
+                if face == "top" and (
+                    math.hypot(u - 20.0, v) < 8.0
+                    or math.hypot(u + 20.0, v) < 8.0
+                ):
+                    continue
+                if any(
+                    (
+                        abs(u - obstacle["position"][0])
+                        <= obstacle["size"][0] / 2 + 2.0
+                        and abs(v - obstacle["position"][1])
+                        <= obstacle["size"][1] / 2 + 2.0
+                    )
+                    if obstacle["type"] == "rectangle"
+                    else math.hypot(
+                        u - obstacle["position"][0],
+                        v - obstacle["position"][1],
+                    )
+                    <= obstacle["radius"] + 2.0
+                    for obstacle in face_obstacles
+                ):
+                    continue
+                if any(
+                    math.hypot(u - other_u, v - other_v) < 5.0
+                    for other_u, other_v in face_coins
+                ):
+                    continue
+
+                face_coins.append((u, v))
+                coins.append({
+                    "id": f"{face}-{coin_index}",
+                    "face": face,
+                    "position": [round(u, 2), round(v, 2)],
+                })
+                break
+            else:
+                raise RuntimeError(f"Could not place coins on the {face} face")
+
+    return coins
+
+
 def new_player(number, color):
     x = -20.0 if number == 1 else 20.0
     return {
@@ -100,6 +153,7 @@ def new_player(number, color):
         "forward": [1.0 if number == 1 else -1.0, 0.0, 0.0],
         "color": color,
         "name": f"Player {number}",
+        "score": 0,
         "keys": set(),
         "trails": deque(maxlen=MAX_TRAIL_SEGMENTS),
         "trail_updates": [],
@@ -112,7 +166,7 @@ def new_player(number, color):
 
 
 def new_room(room_id):
-    return {
+    room = {
         "id": room_id,
         "participants": {},
         "players": {
@@ -125,6 +179,8 @@ def new_room(room_id):
         "trails_reset": True,
         "obstacles": generate_obstacles(),
     }
+    room["coins"] = generate_coins(room["obstacles"])
+    return room
 
 
 def reset_room(room):
@@ -132,6 +188,7 @@ def reset_room(room):
     room["started"] = False
     room["trails_reset"] = True
     room["obstacles"] = generate_obstacles()
+    room["coins"] = generate_coins(room["obstacles"])
     room["countdown_deadline"] = (
         time.monotonic() + COUNTDOWN_SECONDS
         if len(room["participants"]) == 2
@@ -148,6 +205,7 @@ def reset_room(room):
             "forward": forward,
             "color": color,
             "name": room["players"][number]["name"],
+            "score": room["players"][number]["score"],
             "keys": set(),
             "trails": deque(maxlen=MAX_TRAIL_SEGMENTS),
             "trail_updates": [],
@@ -182,6 +240,7 @@ def state_payload(room):
             }
             for obstacle in room["obstacles"]
         ],
+        "coins": room["coins"],
         "players": {},
     }
 
@@ -192,6 +251,7 @@ def state_payload(room):
             "forward": player["forward"],
             "color": player["color"],
             "name": player["name"],
+            "score": player["score"],
             "jump_height": (
                 2.5
                 * math.sin(

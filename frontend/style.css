@@ -169,6 +169,21 @@ kbd {
 .lobby-divider::before, .lobby-divider::after { height: 1px; flex: 1; background: #5960a1; content: ""; }
 .lobby-error { min-height: 1.2em; margin: 2px 0 0; color: #ff8c8c; font-size: 13px; }
 
+#match-score {
+  color: #ffe28a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#leaderboard-list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 22px;
+  color: #e7e2ff;
+  font-size: 12px;
+}
+
 @media (max-height: 760px) {
   .lobby { place-items: start center; }
 }

@@ -207,3 +207,26 @@ def obstacle_collision(room, player, now):
                 return True
 
     return False
+
+
+def collect_coin(room, player):
+    normal = player["normal"]
+    position = player["position"]
+
+    if abs(normal[1]) > 0.9:
+        face = "top" if normal[1] > 0 else "bottom"
+        u, v = position[0], position[2]
+    elif abs(normal[2]) > 0.9:
+        face = "front" if normal[2] > 0 else "back"
+        u, v = position[0], position[1]
+    else:
+        face = "right" if normal[0] > 0 else "left"
+        u, v = position[1], position[2]
+
+    for index, coin in enumerate(room["coins"]):
+        if coin["face"] != face:
+            continue
+        coin_u, coin_v = coin["position"]
+        if (u - coin_u) ** 2 + (v - coin_v) ** 2 <= 2.25**2:
+            return room["coins"].pop(index)
+    return None

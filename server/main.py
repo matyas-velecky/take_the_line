@@ -1,5 +1,6 @@
 import asyncio
 import math
+import os
 import re
 import secrets
 import time
@@ -25,8 +26,10 @@ try:
         TURN_SPEED,
     )
     from .game_state import new_room, reset_room, state_payload
+    from .leaderboard import LeaderboardStore
     from .physics import (
         append_trail_segment,
+        collect_coin,
         cross,
         dot,
         hit_trail,
@@ -49,8 +52,10 @@ except ImportError:
         TURN_SPEED,
     )
     from game_state import new_room, reset_room, state_payload
+    from leaderboard import LeaderboardStore
     from physics import (
         append_trail_segment,
+        collect_coin,
         cross,
         dot,
         hit_trail,
@@ -62,6 +67,12 @@ except ImportError:
 fastapi_app = FastAPI()
 sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
 frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+leaderboard = LeaderboardStore(
+    os.environ.get(
+        "LEADERBOARD_DB_PATH",
+        str(Path(__file__).resolve().parent / "data" / "leaderboard.sqlite3"),
+    )
+)
 
 sid_to_player = {}
 sid_to_room = {}
@@ -85,6 +96,7 @@ async def assign_to_room(sid, room, name):
     )
     room["participants"][player_number] = sid
     room["players"][player_number]["name"] = name.strip()
+    room["players"][player_number]["score"] = leaderboard.score_for(name.strip())
     sid_to_player[sid] = player_number
     sid_to_room[sid] = room["id"]
     await sio.enter_room(sid, room["id"])
@@ -113,8 +125,14 @@ def health():
     return {"status": "ok"}
 
 
+@fastapi_app.get("/api/leaderboard")
+def get_leaderboard():
+    return {"leaderboard": leaderboard.top_players()}
+
+
 @sio.event
 async def connect(sid, environ):
+    await sio.emit("leaderboard", leaderboard.top_players(), room=sid)
     return None
 
 
@@ -271,6 +289,7 @@ async def game_loop():
                 continue
 
             now = time.monotonic()
+            score_changed = False
             for number, player in room["players"].items():
                 if number not in room["participants"] or player["game_over"]:
                     continue
@@ -319,6 +338,14 @@ async def game_loop():
                     opponent_number = 2 if number == 1 else 1
                     room["winner"] = room["players"][opponent_number]["name"]
 
+            for number, player in room["players"].items():
+                if number not in room["participants"] or player["game_over"]:
+                    continue
+                if collect_coin(room, player) is not None:
+                    player["score"] = leaderboard.award_points(player["name"], 10)
+                    score_changed = True
+                    await sio.emit("leaderboard", leaderboard.top_players())
+
             position_one = room["players"][1]["position"]
             position_two = room["players"][2]["position"]
             if sum(
@@ -353,12 +380,13 @@ async def game_loop():
                     room["winner"] = room["players"][1]["name"]
                     room["players"][2]["game_over"] = True
 
-            if should_emit_state:
+            if should_emit_state or score_changed:
                 await emit_room_state(room)
 
 
 @fastapi_app.on_event("startup")
 async def start_game_loop():
+    leaderboard.initialize()
     sio.start_background_task(game_loop)
 
 

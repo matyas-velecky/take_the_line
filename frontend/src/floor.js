@@ -164,6 +164,72 @@ export function makeObstacles(obstacles) {
     return group;
 }
 
+export function makeCoins(coins) {
+    const group = new THREE.Group();
+    group.userData.coins = [];
+    const coinGeometry = new THREE.CylinderGeometry(0.9, 0.9, 0.18, 24);
+    const coinMaterial = new THREE.MeshBasicMaterial({ color: 0xffd84d });
+    const rimGeometry = new THREE.TorusGeometry(0.72, 0.07, 8, 24);
+    const rimMaterial = new THREE.MeshBasicMaterial({ color: 0xfff0a3 });
+    group.userData.dispose = () => {
+        coinGeometry.dispose();
+        coinMaterial.dispose();
+        rimGeometry.dispose();
+        rimMaterial.dispose();
+    };
+
+    for (const coinData of coins) {
+        const [u, v] = coinData.position;
+        let normal;
+        let position;
+
+        if (coinData.face === "top") {
+            normal = new THREE.Vector3(0, 1, 0);
+            position = new THREE.Vector3(u, BOARD_HALF, v);
+        } else if (coinData.face === "bottom") {
+            normal = new THREE.Vector3(0, -1, 0);
+            position = new THREE.Vector3(u, -BOARD_HALF, v);
+        } else if (coinData.face === "front") {
+            normal = new THREE.Vector3(0, 0, 1);
+            position = new THREE.Vector3(u, v, BOARD_HALF);
+        } else if (coinData.face === "back") {
+            normal = new THREE.Vector3(0, 0, -1);
+            position = new THREE.Vector3(u, v, -BOARD_HALF);
+        } else if (coinData.face === "left") {
+            normal = new THREE.Vector3(-1, 0, 0);
+            position = new THREE.Vector3(-BOARD_HALF, u, v);
+        } else {
+            normal = new THREE.Vector3(1, 0, 0);
+            position = new THREE.Vector3(BOARD_HALF, u, v);
+        }
+
+        const mesh = new THREE.Group();
+        mesh.position.copy(position).addScaledVector(normal, 0.85);
+        mesh.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            normal
+        );
+        const coin = new THREE.Mesh(coinGeometry, coinMaterial);
+        const rim = new THREE.Mesh(rimGeometry, rimMaterial);
+        rim.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 0, 1),
+            new THREE.Vector3(0, 1, 0)
+        );
+        mesh.add(coin, rim);
+        group.add(mesh);
+        group.userData.coins.push(mesh);
+    }
+
+    return group;
+}
+
+export function animateCoins(group, delta) {
+    if (!group) return;
+    for (const coin of group.userData.coins) {
+        coin.rotateY(delta * 2.5);
+    }
+}
+
 export function setObstacleMotionTargets(group, obstacles) {
     if (!group) return;
     for (const cylinder of group.userData.movingCylinders) {

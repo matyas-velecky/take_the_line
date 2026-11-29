@@ -9,6 +9,8 @@ RUN npm run build
 FROM python:3.14-slim
 
 WORKDIR /app
+ENV LEADERBOARD_DB_PATH=/data/leaderboard.sqlite3
+VOLUME ["/data"]
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY server ./server
