@@ -30,11 +30,11 @@ except ImportError:
 def generate_obstacles():
     rng = random.Random(secrets.randbits(64))
     obstacles = []
-    clearance = 2.0
+    clearance = 5.0
 
     for face in ("bottom", "front", "back", "left", "right"):
         placements = []
-        types = ["rectangle"] * 3 + ["cylinder"] * 4
+        types = ["rectangle"] * 4 + ["cylinder"] * 6
         rng.shuffle(types)
 
         for obstacle_type in types:
