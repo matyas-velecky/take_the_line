@@ -23,16 +23,39 @@ except ImportError:
 def generate_obstacles():
     rng = random.Random(secrets.randbits(64))
     obstacles = []
+    clearance = 2.0
 
     for face in ("top", "bottom", "front", "back", "left", "right"):
         placements = []
-        types = ["rectangle", "rectangle", "cylinder", "cylinder"]
+        types = ["rectangle"] * 3 + ["cylinder"] * 4
         rng.shuffle(types)
 
         for obstacle_type in types:
-            u = 0.0
-            v = 0.0
-            for _ in range(100):
+            if obstacle_type == "rectangle":
+                size = [
+                    round(rng.uniform(5.0, 9.0), 2),
+                    round(rng.uniform(2.5, 4.0), 2),
+                ]
+                half_u, half_v = size[0] / 2, size[1] / 2
+                obstacle = {
+                    "face": face,
+                    "type": obstacle_type,
+                    "position": None,
+                    "size": size,
+                    "height": round(rng.uniform(1.5, 2.2), 2),
+                }
+            else:
+                radius = round(rng.uniform(2.2, 3.5), 2)
+                half_u = half_v = radius
+                obstacle = {
+                    "face": face,
+                    "type": obstacle_type,
+                    "position": None,
+                    "radius": radius,
+                    "height": round(rng.uniform(6.0, 9.0), 2),
+                }
+
+            for attempt in range(1000):
                 u = rng.uniform(-27.0, 27.0)
                 v = rng.uniform(-27.0, 27.0)
 
@@ -43,31 +66,24 @@ def generate_obstacles():
                     continue
 
                 if all(
-                    math.hypot(u - other_u, v - other_v) > 8.0
-                    for other_u, other_v in placements
+                    abs(u - other["u"]) >= half_u + other["half_u"] + clearance
+                    or abs(v - other["v"]) >= half_v + other["half_v"] + clearance
+                    for other in placements
                 ):
-                    placements.append((u, v))
+                    obstacle["position"] = [round(u, 2), round(v, 2)]
+                    placements.append({
+                        "u": u,
+                        "v": v,
+                        "half_u": half_u,
+                        "half_v": half_v,
+                    })
                     break
-
-            if obstacle_type == "rectangle":
-                obstacles.append({
-                    "face": face,
-                    "type": "rectangle",
-                    "position": [round(u, 2), round(v, 2)],
-                    "size": [
-                        round(rng.uniform(5.0, 9.0), 2),
-                        round(rng.uniform(2.5, 4.0), 2),
-                    ],
-                    "height": round(rng.uniform(1.5, 2.2), 2),
-                })
             else:
-                obstacles.append({
-                    "face": face,
-                    "type": "cylinder",
-                    "position": [round(u, 2), round(v, 2)],
-                    "radius": round(rng.uniform(2.2, 3.5), 2),
-                    "height": round(rng.uniform(6.0, 9.0), 2),
-                })
+                raise RuntimeError(
+                    f"Could not place all obstacles on the {face} face"
+                )
+
+            obstacles.append(obstacle)
 
     return obstacles
 
