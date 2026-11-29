@@ -95,16 +95,7 @@ export function makeArenaBorder() {
 export function makeObstacles(obstacles) {
     const group = new THREE.Group();
     group.userData.movingCylinders = [];
-    const rectangleMaterial = new THREE.MeshStandardMaterial({
-        color: 0xd9b36c,
-        roughness: 0.62,
-        metalness: 0.18,
-    });
-    const cylinderMaterial = new THREE.MeshStandardMaterial({
-        color: 0x8d72d8,
-        roughness: 0.48,
-        metalness: 0.25,
-    });
+    const obstacleMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
     for (const [obstacleIndex, obstacle] of obstacles.entries()) {
         const [u, v] = obstacle.position;
@@ -136,12 +127,12 @@ export function makeObstacles(obstacles) {
             const [width, depth] = obstacle.size;
             mesh = new THREE.Mesh(
                 new THREE.BoxGeometry(width, obstacle.height, depth),
-                rectangleMaterial
+                obstacleMaterial
             );
         } else {
             mesh = new THREE.Mesh(
                 new THREE.CylinderGeometry(obstacle.radius, obstacle.radius, obstacle.height, 20),
-                cylinderMaterial
+                obstacleMaterial
             );
         }
 
