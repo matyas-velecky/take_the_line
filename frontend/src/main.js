@@ -112,6 +112,7 @@ settingsPanel.innerHTML = `
     <strong id="room-status">Finding an opponent...</strong>
     <span id="room-code-display"></span>
     <button id="copy-room-code" type="button" style="display: none">Copy room code</button>
+    <button id="music-toggle" type="button">Mute music</button>
     <label style="display: flex; align-items: center; gap: 10px">
         Player color
         <input id="player-color" type="color" value="#a78bfa" aria-label="Player color">
@@ -161,11 +162,45 @@ lobbyPanel.innerHTML = `
             <label class="lobby-label" for="join-room-code">Room code</label>
             <input id="join-room-code" maxlength="6" autocomplete="off" placeholder="6-character code">
             <button id="join-room" type="button">Join room</button>
+            <button id="lobby-music-toggle" type="button">Mute music</button>
             <p id="lobby-error" class="lobby-error" role="status"></p>
         </div>
     </main>
 `;
 document.body.appendChild(lobbyPanel);
+
+const backgroundMusic = new Audio('/Zambolino%20-%20Machine%20(freetouse.com).mp3');
+backgroundMusic.loop = true;
+backgroundMusic.volume = 0.35;
+backgroundMusic.muted = localStorage.getItem('musicMuted') === 'true';
+
+const lobbyMusicToggle = document.querySelector('#lobby-music-toggle');
+const musicToggle = document.querySelector('#music-toggle');
+
+function updateMusicToggleLabels() {
+    const label = backgroundMusic.muted ? 'Play music' : 'Mute music';
+    lobbyMusicToggle.textContent = label;
+    musicToggle.textContent = label;
+}
+
+function startBackgroundMusic() {
+    if (backgroundMusic.muted) return;
+    backgroundMusic.play().catch(() => {
+        // Browsers may defer playback until the next trusted user gesture.
+    });
+}
+
+function toggleBackgroundMusic() {
+    backgroundMusic.muted = !backgroundMusic.muted;
+    localStorage.setItem('musicMuted', String(backgroundMusic.muted));
+    updateMusicToggleLabels();
+    if (!backgroundMusic.muted) startBackgroundMusic();
+}
+
+updateMusicToggleLabels();
+lobbyMusicToggle.addEventListener('click', toggleBackgroundMusic);
+musicToggle.addEventListener('click', toggleBackgroundMusic);
+document.addEventListener('pointerdown', startBackgroundMusic, { once: true });
 
 // Room and name preferences are remembered locally so reconnecting is faster.
 const nameInput = document.querySelector('#player-name');
@@ -189,10 +224,12 @@ function requestRoom(eventName, payload) {
 }
 
 createRoomButton.addEventListener('click', () => {
+    startBackgroundMusic();
     requestRoom('create_room', {});
 });
 
 joinRoomButton.addEventListener('click', () => {
+    startBackgroundMusic();
     requestRoom('join_room', {
         code: document.querySelector('#join-room-code').value.trim().toUpperCase(),
     });
