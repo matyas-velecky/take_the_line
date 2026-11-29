@@ -1,7 +1,15 @@
 
 import * as THREE from 'three';
 import { io } from 'socket.io-client';
-import { BOARD_HALF, makeArenaBorder, makeFloor, makeGrid, makeObstacles } from './floor';
+import {
+    BOARD_HALF,
+    animateObstacleMotion,
+    makeArenaBorder,
+    makeFloor,
+    makeGrid,
+    makeObstacles,
+    setObstacleMotionTargets,
+} from './floor';
 import { Player } from './player';
 import { showMatchStopped, updateMatchStatus } from './functionalities';
 
@@ -379,7 +387,9 @@ document.querySelector('#copy-room-code').addEventListener('click', async () => 
 
 socket.on('state', (state) => {
     if (Array.isArray(state.obstacles)) {
-        const layoutKey = JSON.stringify(state.obstacles);
+        const layoutKey = JSON.stringify(
+            state.obstacles.map(({ current_height, ...obstacle }) => obstacle)
+        );
         if (layoutKey !== obstacleLayoutKey) {
             if (obstacleGroup) {
                 scene.remove(obstacleGroup);
@@ -388,6 +398,7 @@ socket.on('state', (state) => {
             scene.add(obstacleGroup);
             obstacleLayoutKey = layoutKey;
         }
+        setObstacleMotionTargets(obstacleGroup, state.obstacles);
     }
     // Match status controls pointer lock and the waiting/result overlay.
     matchInProgress = state.started && !state.winner;
@@ -457,6 +468,7 @@ window.addEventListener('blur', () => {
 
 function animate() {
     const delta = cameraClock.getDelta();
+    animateObstacleMotion(obstacleGroup, delta);
     playerOne.interpolate(delta);
     playerTwo.interpolate(delta);
     updateDrivingCamera(delta);

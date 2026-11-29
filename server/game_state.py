@@ -6,6 +6,7 @@ from collections import deque
 
 try:
     from .config import (
+        BOARD_HALF,
         COUNTDOWN_SECONDS,
         JUMP_DURATION_SECONDS,
         MAX_TRAIL_SEGMENTS,
@@ -13,11 +14,17 @@ try:
     )
 except ImportError:
     from config import (
+        BOARD_HALF,
         COUNTDOWN_SECONDS,
         JUMP_DURATION_SECONDS,
         MAX_TRAIL_SEGMENTS,
         SURFACE_LEVEL,
     )
+
+try:
+    from .physics import cylinder_visible_height
+except ImportError:
+    from physics import cylinder_visible_height
 
 
 def generate_obstacles():
@@ -25,7 +32,7 @@ def generate_obstacles():
     obstacles = []
     clearance = 2.0
 
-    for face in ("top", "bottom", "front", "back", "left", "right"):
+    for face in ("bottom", "front", "back", "left", "right"):
         placements = []
         types = ["rectangle"] * 3 + ["cylinder"] * 4
         rng.shuffle(types)
@@ -53,17 +60,14 @@ def generate_obstacles():
                     "position": None,
                     "radius": radius,
                     "height": round(rng.uniform(6.0, 9.0), 2),
+                    "motion_phase": rng.uniform(0.0, math.tau),
+                    "motion_period": round(rng.uniform(2.5, 5.0), 2),
                 }
 
             for attempt in range(1000):
-                u = rng.uniform(-27.0, 27.0)
-                v = rng.uniform(-27.0, 27.0)
-
-                if face == "top" and (
-                    math.hypot(u - 20.0, v) < 9.0
-                    or math.hypot(u + 20.0, v) < 9.0
-                ):
-                    continue
+                placement_limit = BOARD_HALF - 13.0
+                u = rng.uniform(-placement_limit, placement_limit)
+                v = rng.uniform(-placement_limit, placement_limit)
 
                 if all(
                     abs(u - other["u"]) >= half_u + other["half_u"] + clearance
@@ -167,7 +171,17 @@ def state_payload(room):
         ),
         "trails_reset": room["trails_reset"],
         "winner": room["winner"],
-        "obstacles": room["obstacles"],
+        "obstacles": [
+            {
+                **obstacle,
+                **(
+                    {"current_height": cylinder_visible_height(obstacle, now)}
+                    if obstacle["type"] == "cylinder"
+                    else {}
+                ),
+            }
+            for obstacle in room["obstacles"]
+        ],
         "players": {},
     }
 

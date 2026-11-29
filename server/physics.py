@@ -160,6 +160,13 @@ def current_jump_height(player, now):
     )
 
 
+def cylinder_visible_height(obstacle, now):
+    cycle_position = (
+        math.tau * now / obstacle["motion_period"] + obstacle["motion_phase"]
+    )
+    return obstacle["height"] * (0.5 + 0.5 * math.sin(cycle_position))
+
+
 def obstacle_collision(room, player, now):
     normal = player["normal"]
     position = player["position"]
@@ -189,6 +196,8 @@ def obstacle_collision(room, player, now):
             ):
                 return True
         else:
+            if cylinder_visible_height(obstacle, now) < 0.5:
+                continue
             radius = obstacle["radius"]
             distance_squared = (
                 (u - obstacle_u) * (u - obstacle_u)

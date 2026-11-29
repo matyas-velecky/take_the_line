@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
-// The arena is a 75-unit cube; its half-size is reused by the server and player code.
-export const BOARD_SIZE = 75;
+// Keep in sync with BOARD_SIZE in server/config.py.
+export const BOARD_SIZE = 93.75;
 export const BOARD_HALF = BOARD_SIZE / 2;
 
 export function makeFloor() {
@@ -94,6 +94,7 @@ export function makeArenaBorder() {
 
 export function makeObstacles(obstacles) {
     const group = new THREE.Group();
+    group.userData.movingCylinders = [];
     const rectangleMaterial = new THREE.MeshStandardMaterial({
         color: 0xd9b36c,
         roughness: 0.62,
@@ -105,7 +106,7 @@ export function makeObstacles(obstacles) {
         metalness: 0.25,
     });
 
-    for (const obstacle of obstacles) {
+    for (const [obstacleIndex, obstacle] of obstacles.entries()) {
         const [u, v] = obstacle.position;
         let normal;
         let position;
@@ -148,10 +149,49 @@ export function makeObstacles(obstacles) {
             new THREE.Vector3(0, 1, 0),
             normal
         );
-        position.addScaledVector(normal, obstacle.height / 2);
+        const visibleHeight = obstacle.type === "cylinder"
+            ? obstacle.current_height ?? obstacle.height
+            : obstacle.height;
+        position.addScaledVector(normal, visibleHeight / 2);
         mesh.position.copy(position);
         group.add(mesh);
+
+        if (obstacle.type === "cylinder") {
+            mesh.scale.y = visibleHeight / obstacle.height;
+            group.userData.movingCylinders.push({
+                mesh,
+                normal,
+                surfacePosition: position.clone().addScaledVector(normal, -visibleHeight / 2),
+                maxHeight: obstacle.height,
+                currentHeight: visibleHeight,
+                targetHeight: visibleHeight,
+                obstacleIndex,
+            });
+        }
     }
 
     return group;
+}
+
+export function setObstacleMotionTargets(group, obstacles) {
+    if (!group) return;
+    for (const cylinder of group.userData.movingCylinders) {
+        const obstacle = obstacles[cylinder.obstacleIndex];
+        if (obstacle) {
+            cylinder.targetHeight = obstacle.current_height;
+        }
+    }
+}
+
+export function animateObstacleMotion(group, delta) {
+    if (!group) return;
+    const blend = 1 - Math.exp(-14 * delta);
+    for (const cylinder of group.userData.movingCylinders) {
+        cylinder.currentHeight +=
+            (cylinder.targetHeight - cylinder.currentHeight) * blend;
+        cylinder.mesh.scale.y = cylinder.currentHeight / cylinder.maxHeight;
+        cylinder.mesh.position
+            .copy(cylinder.surfacePosition)
+            .addScaledVector(cylinder.normal, cylinder.currentHeight / 2);
+    }
 }
