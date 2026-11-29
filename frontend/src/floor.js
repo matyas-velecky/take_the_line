@@ -91,3 +91,67 @@ export function makeArenaBorder() {
 
     return border;
 }
+
+export function makeObstacles(obstacles) {
+    const group = new THREE.Group();
+    const rectangleMaterial = new THREE.MeshStandardMaterial({
+        color: 0xd9b36c,
+        roughness: 0.62,
+        metalness: 0.18,
+    });
+    const cylinderMaterial = new THREE.MeshStandardMaterial({
+        color: 0x8d72d8,
+        roughness: 0.48,
+        metalness: 0.25,
+    });
+
+    for (const obstacle of obstacles) {
+        const [u, v] = obstacle.position;
+        let normal;
+        let position;
+
+        if (obstacle.face === "top") {
+            normal = new THREE.Vector3(0, 1, 0);
+            position = new THREE.Vector3(u, BOARD_HALF, v);
+        } else if (obstacle.face === "bottom") {
+            normal = new THREE.Vector3(0, -1, 0);
+            position = new THREE.Vector3(u, -BOARD_HALF, v);
+        } else if (obstacle.face === "front") {
+            normal = new THREE.Vector3(0, 0, 1);
+            position = new THREE.Vector3(u, v, BOARD_HALF);
+        } else if (obstacle.face === "back") {
+            normal = new THREE.Vector3(0, 0, -1);
+            position = new THREE.Vector3(u, v, -BOARD_HALF);
+        } else if (obstacle.face === "left") {
+            normal = new THREE.Vector3(-1, 0, 0);
+            position = new THREE.Vector3(-BOARD_HALF, u, v);
+        } else {
+            normal = new THREE.Vector3(1, 0, 0);
+            position = new THREE.Vector3(BOARD_HALF, u, v);
+        }
+
+        let mesh;
+        if (obstacle.type === "rectangle") {
+            const [width, depth] = obstacle.size;
+            mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width, obstacle.height, depth),
+                rectangleMaterial
+            );
+        } else {
+            mesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(obstacle.radius, obstacle.radius, obstacle.height, 20),
+                cylinderMaterial
+            );
+        }
+
+        mesh.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            normal
+        );
+        position.addScaledVector(normal, obstacle.height / 2);
+        mesh.position.copy(position);
+        group.add(mesh);
+    }
+
+    return group;
+}

@@ -1,7 +1,7 @@
 
 import * as THREE from 'three';
 import { io } from 'socket.io-client';
-import { BOARD_HALF, makeArenaBorder, makeFloor, makeGrid } from './floor';
+import { BOARD_HALF, makeArenaBorder, makeFloor, makeGrid, makeObstacles } from './floor';
 import { Player } from './player';
 import { showMatchStopped, updateMatchStatus } from './functionalities';
 
@@ -44,6 +44,8 @@ let localPlayerNumber = null;
 let localRoomId = null;
 let matchInProgress = false;
 let pressedKeys = new Set();
+let obstacleGroup = null;
+let obstacleLayoutKey = null;
 
 scene.add(makeFloor());
 scene.add(makeGrid());
@@ -376,6 +378,17 @@ document.querySelector('#copy-room-code').addEventListener('click', async () => 
 });
 
 socket.on('state', (state) => {
+    if (Array.isArray(state.obstacles)) {
+        const layoutKey = JSON.stringify(state.obstacles);
+        if (layoutKey !== obstacleLayoutKey) {
+            if (obstacleGroup) {
+                scene.remove(obstacleGroup);
+            }
+            obstacleGroup = makeObstacles(state.obstacles);
+            scene.add(obstacleGroup);
+            obstacleLayoutKey = layoutKey;
+        }
+    }
     // Match status controls pointer lock and the waiting/result overlay.
     matchInProgress = state.started && !state.winner;
     if (!matchInProgress && document.pointerLockElement === renderer.domElement) {

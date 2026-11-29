@@ -1,0 +1,179 @@
+import math
+import random
+import secrets
+import time
+from collections import deque
+
+try:
+    from .config import (
+        COUNTDOWN_SECONDS,
+        JUMP_DURATION_SECONDS,
+        MAX_TRAIL_SEGMENTS,
+        SURFACE_LEVEL,
+    )
+except ImportError:
+    from config import (
+        COUNTDOWN_SECONDS,
+        JUMP_DURATION_SECONDS,
+        MAX_TRAIL_SEGMENTS,
+        SURFACE_LEVEL,
+    )
+
+
+def generate_obstacles():
+    rng = random.Random(secrets.randbits(64))
+    obstacles = []
+
+    for face in ("top", "bottom", "front", "back", "left", "right"):
+        placements = []
+        types = ["rectangle", "rectangle", "cylinder", "cylinder"]
+        rng.shuffle(types)
+
+        for obstacle_type in types:
+            u = 0.0
+            v = 0.0
+            for _ in range(100):
+                u = rng.uniform(-27.0, 27.0)
+                v = rng.uniform(-27.0, 27.0)
+
+                if face == "top" and (
+                    math.hypot(u - 20.0, v) < 9.0
+                    or math.hypot(u + 20.0, v) < 9.0
+                ):
+                    continue
+
+                if all(
+                    math.hypot(u - other_u, v - other_v) > 8.0
+                    for other_u, other_v in placements
+                ):
+                    placements.append((u, v))
+                    break
+
+            if obstacle_type == "rectangle":
+                obstacles.append({
+                    "face": face,
+                    "type": "rectangle",
+                    "position": [round(u, 2), round(v, 2)],
+                    "size": [
+                        round(rng.uniform(5.0, 9.0), 2),
+                        round(rng.uniform(2.5, 4.0), 2),
+                    ],
+                    "height": round(rng.uniform(1.5, 2.2), 2),
+                })
+            else:
+                obstacles.append({
+                    "face": face,
+                    "type": "cylinder",
+                    "position": [round(u, 2), round(v, 2)],
+                    "radius": round(rng.uniform(2.2, 3.5), 2),
+                    "height": round(rng.uniform(6.0, 9.0), 2),
+                })
+
+    return obstacles
+
+
+def new_player(number, color):
+    x = -20.0 if number == 1 else 20.0
+    return {
+        "position": [x, SURFACE_LEVEL, 0.0],
+        "normal": [0.0, 1.0, 0.0],
+        "forward": [1.0 if number == 1 else -1.0, 0.0, 0.0],
+        "color": color,
+        "name": f"Player {number}",
+        "keys": set(),
+        "trails": deque(maxlen=MAX_TRAIL_SEGMENTS),
+        "trail_updates": [],
+        "last_trail": [x, SURFACE_LEVEL, 0.0],
+        "jump_until": 0.0,
+        "jump_ready_at": 0.0,
+        "boost_until": 0.0,
+        "game_over": False,
+    }
+
+
+def new_room(room_id):
+    return {
+        "id": room_id,
+        "participants": {},
+        "players": {
+            1: new_player(1, "#a78bfa"),
+            2: new_player(2, "#79dfff"),
+        },
+        "winner": None,
+        "started": False,
+        "countdown_deadline": None,
+        "trails_reset": True,
+        "obstacles": generate_obstacles(),
+    }
+
+
+def reset_room(room):
+    room["winner"] = None
+    room["started"] = False
+    room["trails_reset"] = True
+    room["obstacles"] = generate_obstacles()
+    room["countdown_deadline"] = (
+        time.monotonic() + COUNTDOWN_SECONDS
+        if len(room["participants"]) == 2
+        else None
+    )
+    for number, position, forward in (
+        (1, [-20.0, SURFACE_LEVEL, 0.0], [1.0, 0.0, 0.0]),
+        (2, [20.0, SURFACE_LEVEL, 0.0], [-1.0, 0.0, 0.0]),
+    ):
+        color = room["players"][number]["color"]
+        room["players"][number] = {
+            "position": position,
+            "normal": [0.0, 1.0, 0.0],
+            "forward": forward,
+            "color": color,
+            "name": room["players"][number]["name"],
+            "keys": set(),
+            "trails": deque(maxlen=MAX_TRAIL_SEGMENTS),
+            "trail_updates": [],
+            "last_trail": position.copy(),
+            "jump_until": 0.0,
+            "jump_ready_at": 0.0,
+            "boost_until": 0.0,
+            "game_over": False,
+        }
+
+
+def state_payload(room):
+    now = time.monotonic()
+    payload = {
+        "room": room["id"],
+        "started": room["started"],
+        "countdown": (
+            max(0.0, room["countdown_deadline"] - time.monotonic())
+            if room["countdown_deadline"] is not None
+            else None
+        ),
+        "trails_reset": room["trails_reset"],
+        "winner": room["winner"],
+        "obstacles": room["obstacles"],
+        "players": {},
+    }
+
+    for number, player in room["players"].items():
+        payload["players"][str(number)] = {
+            "position": player["position"],
+            "normal": player["normal"],
+            "forward": player["forward"],
+            "color": player["color"],
+            "name": player["name"],
+            "jump_height": (
+                2.5
+                * math.sin(
+                    math.pi
+                    * (1 - (player["jump_until"] - now) / JUMP_DURATION_SECONDS)
+                )
+                if player["jump_until"] > now
+                else 0.0
+            ),
+            "boosting": player["boost_until"] > now,
+            "trail_updates": list(player["trail_updates"]),
+            "game_over": player["game_over"],
+        }
+
+    return payload
