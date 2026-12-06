@@ -169,6 +169,29 @@ kbd {
 .lobby-divider::before, .lobby-divider::after { height: 1px; flex: 1; background: #5960a1; content: ""; }
 .lobby-error { min-height: 1.2em; margin: 2px 0 0; color: #ff8c8c; font-size: 13px; }
 
+.public-rooms {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid #62539a;
+  border-radius: 8px;
+  background: #100b28;
+}
+
+.public-rooms h2 { margin: 0; }
+#public-room-list { display: grid; gap: 6px; }
+#public-room-list p {
+  margin: 4px 0;
+  color: #aaa8c8;
+  font-size: 12px;
+}
+.public-room-row {
+  min-height: 38px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+}
+
 #match-score {
   color: #ffe28a;
   font-size: 12px;

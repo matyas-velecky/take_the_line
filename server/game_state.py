@@ -165,9 +165,10 @@ def new_player(number, color):
     }
 
 
-def new_room(room_id):
+def new_room(room_id, public=False):
     room = {
         "id": room_id,
+        "public": bool(public),
         "participants": {},
         "players": {
             1: new_player(1, "#a78bfa"),
@@ -221,6 +222,7 @@ def state_payload(room):
     now = time.monotonic()
     payload = {
         "room": room["id"],
+        "public": room.get("public", False),
         "started": room["started"],
         "countdown": (
             max(0.0, room["countdown_deadline"] - time.monotonic())

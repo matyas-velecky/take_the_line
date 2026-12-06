@@ -86,6 +86,54 @@ async def emit_room_state(room):
         player["trail_updates"].clear()
 
 
+def public_rooms_payload():
+    return [
+        {
+            "code": room["id"],
+            "id": room["id"],
+            "room_code": room["id"],
+            "name": next(
+                (
+                    player["name"]
+                    for number, player in room["players"].items()
+                    if number in room["participants"]
+                ),
+                "Public room",
+            ),
+            "host_name": next(
+                (
+                    player["name"]
+                    for number, player in room["players"].items()
+                    if number in room["participants"]
+                ),
+                "Public room",
+            ),
+            "players": len(room["participants"]),
+            "count": len(room["participants"]),
+            "max_players": 2,
+        }
+        for room in rooms.values()
+        if room.get("public", False)
+        and not room["started"]
+        and len(room["participants"]) < 2
+    ]
+
+
+async def broadcast_public_rooms():
+    await sio.emit("public_rooms", public_rooms_payload())
+
+
+def is_public_room_request(data):
+    if not isinstance(data, dict):
+        return False
+    return (
+        data.get("public") is True
+        or data.get("is_public") is True
+        or data.get("isPublic") is True
+        or str(data.get("visibility", "")).lower() == "public"
+    )
+
+
 def valid_player_name(name):
     return isinstance(name, str) and 1 <= len(name.strip()) <= 20
 
@@ -109,6 +157,7 @@ async def assign_to_room(sid, room, name):
         room=sid,
     )
     await emit_room_state(room)
+    await broadcast_public_rooms()
 
 
 async def emit_room_error(sid, message):
@@ -130,9 +179,16 @@ def get_leaderboard():
     return {"leaderboard": leaderboard.top_players()}
 
 
+@fastapi_app.get("/api/rooms")
+@fastapi_app.get("/api/public_rooms")
+def get_public_rooms():
+    return {"rooms": public_rooms_payload()}
+
+
 @sio.event
 async def connect(sid, environ):
     await sio.emit("leaderboard", leaderboard.top_players(), room=sid)
+    await sio.emit("public_rooms", public_rooms_payload(), room=sid)
     return None
 
 
@@ -153,9 +209,10 @@ async def create_room(sid, data):
         room_code = "".join(
             secrets.choice(ROOM_CODE_CHARACTERS) for _ in range(ROOM_CODE_LENGTH)
         )
-    room = new_room(room_code)
+    room = new_room(room_code, is_public_room_request(data))
     rooms[room_code] = room
     await assign_to_room(sid, room, name)
+    await broadcast_public_rooms()
 
 
 @sio.event
@@ -184,6 +241,64 @@ async def join_room(sid, data):
     await assign_to_room(sid, room, name)
 
 
+async def join_public_room_impl(sid, data):
+    if sid in sid_to_room:
+        await emit_room_error(sid, "You are already in a room.")
+        return
+    name = data.get("name") if isinstance(data, dict) else None
+    if not valid_player_name(name):
+        await emit_room_error(sid, "Enter a name between 1 and 20 characters.")
+        return
+
+    room_code = data.get("code", "") if isinstance(data, dict) else ""
+    room = rooms.get(room_code.upper()) if isinstance(room_code, str) else None
+    if room is None or not room.get("public", False) or len(room["participants"]) >= 2:
+        room = next(
+            (
+                candidate
+                for candidate in rooms.values()
+                if candidate.get("public", False)
+                and not candidate["started"]
+                and len(candidate["participants"]) < 2
+            ),
+            None,
+        )
+
+    if room is None:
+        room_code = "".join(
+            secrets.choice(ROOM_CODE_CHARACTERS) for _ in range(ROOM_CODE_LENGTH)
+        )
+        while room_code in rooms:
+            room_code = "".join(
+                secrets.choice(ROOM_CODE_CHARACTERS)
+                for _ in range(ROOM_CODE_LENGTH)
+            )
+        room = new_room(room_code, public=True)
+        rooms[room_code] = room
+
+    await assign_to_room(sid, room, name)
+
+
+@sio.event
+async def join_public_room(sid, data):
+    await join_public_room_impl(sid, data)
+
+
+@sio.event
+async def join_public(sid, data):
+    await join_public_room_impl(sid, data)
+
+
+@sio.event
+async def list_public_rooms(sid):
+    await sio.emit("public_rooms", public_rooms_payload(), room=sid)
+
+
+@sio.event
+async def get_public_rooms(sid):
+    await sio.emit("public_rooms", public_rooms_payload(), room=sid)
+
+
 @sio.event
 async def disconnect(sid):
     player_number = sid_to_player.pop(sid, None)
@@ -197,6 +312,7 @@ async def disconnect(sid):
         await emit_room_state(room)
     else:
         rooms.pop(room_id, None)
+    await broadcast_public_rooms()
 
 
 @sio.event

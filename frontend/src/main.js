@@ -152,7 +152,7 @@ lobbyPanel.innerHTML = `
     <main class="lobby-card">
         <p class="lobby-kicker">Two players · One arena</p>
         <h1 class="lobby-title">TAKE THE LINE</h1>
-        <p class="lobby-subtitle">Create a private room or join a friend. The match begins when both players arrive.</p>
+        <p class="lobby-subtitle">Join a public room, create a room, or invite a friend. The match begins when both players arrive.</p>
 
         <section class="controls-tutorial" aria-labelledby="controls-heading">
             <h2 class="controls-heading" id="controls-heading">Controls</h2>
@@ -177,6 +177,12 @@ lobbyPanel.innerHTML = `
         <div class="lobby-form">
             <label class="lobby-label" for="player-name">Your name</label>
             <input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Enter your name">
+            <button id="join-public-room" type="button">Join public room</button>
+            <section class="public-rooms" aria-labelledby="public-rooms-heading">
+                <h2 class="controls-heading" id="public-rooms-heading">Public rooms</h2>
+                <div id="public-room-list"><p>Looking for rooms...</p></div>
+            </section>
+            <button id="create-public-room" type="button">Create public room</button>
             <button id="create-room" type="button">Create private room</button>
             <div class="lobby-divider">OR JOIN A ROOM</div>
             <label class="lobby-label" for="join-room-code">Room code</label>
@@ -226,6 +232,8 @@ document.addEventListener('pointerdown', startBackgroundMusic, { once: true });
 const nameInput = document.querySelector('#player-name');
 nameInput.value = localStorage.getItem('playerName') || '';
 const createRoomButton = document.querySelector('#create-room');
+const createPublicRoomButton = document.querySelector('#create-public-room');
+const joinPublicRoomButton = document.querySelector('#join-public-room');
 const joinRoomButton = document.querySelector('#join-room');
 const lobbyError = document.querySelector('#lobby-error');
 
@@ -239,6 +247,8 @@ function requestRoom(eventName, payload) {
     localStorage.setItem('playerName', name);
     lobbyError.textContent = 'Connecting to room...';
     createRoomButton.disabled = true;
+    createPublicRoomButton.disabled = true;
+    joinPublicRoomButton.disabled = true;
     joinRoomButton.disabled = true;
     socket.emit(eventName, { ...payload, name });
 }
@@ -246,6 +256,16 @@ function requestRoom(eventName, payload) {
 createRoomButton.addEventListener('click', () => {
     startBackgroundMusic();
     requestRoom('create_room', {});
+});
+
+createPublicRoomButton.addEventListener('click', () => {
+    startBackgroundMusic();
+    requestRoom('create_room', { public: true });
+});
+
+joinPublicRoomButton.addEventListener('click', () => {
+    startBackgroundMusic();
+    requestRoom('join_public_room', {});
 });
 
 joinRoomButton.addEventListener('click', () => {
@@ -365,6 +385,8 @@ document.addEventListener('pointerlockerror', () => {
 socket.on('room_error', ({ message }) => {
     lobbyError.textContent = message;
     createRoomButton.disabled = false;
+    createPublicRoomButton.disabled = false;
+    joinPublicRoomButton.disabled = false;
     joinRoomButton.disabled = false;
 });
 
@@ -373,6 +395,8 @@ socket.on('assigned', ({ player, room, name }) => {
     localRoomId = room;
     lobbyPanel.style.display = 'none';
     createRoomButton.disabled = false;
+    createPublicRoomButton.disabled = false;
+    joinPublicRoomButton.disabled = false;
     joinRoomButton.disabled = false;
     const localPlayer = localPlayerNumber === 1 ? playerOne : playerTwo;
     updateDrivingCamera(0, true);
@@ -463,6 +487,30 @@ socket.on('leaderboard', (entries) => {
         const item = document.createElement('li');
         item.textContent = `${entry.name} — ${entry.score}`;
         leaderboardList.append(item);
+    }
+});
+
+socket.on('public_rooms', (payload) => {
+    const rooms = Array.isArray(payload) ? payload : payload?.rooms;
+    const roomList = document.querySelector('#public-room-list');
+    roomList.replaceChildren();
+    if (!Array.isArray(rooms) || rooms.length === 0) {
+        const empty = document.createElement('p');
+        empty.textContent = 'No rooms waiting yet';
+        roomList.append(empty);
+        return;
+    }
+
+    for (const room of rooms) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'public-room-row';
+        row.textContent = `${room.name || 'Public room'} · ${room.players ?? 1}/2`;
+        row.addEventListener('click', () => {
+            startBackgroundMusic();
+            requestRoom('join_public_room', { code: room.code });
+        });
+        roomList.append(row);
     }
 });
 

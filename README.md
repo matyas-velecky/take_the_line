@@ -16,9 +16,10 @@ is stored in SQLite at `/data/leaderboard.sqlite3`; mount persistent storage at
 in memory, so run a single replica unless game state is moved to a shared
 service.
 
-Enter a name to create a private room and share its six-character code, or join
-another player's room with their code. Each match starts after a 10-second
-countdown when the second player joins. Use the color picker in the top-left
+Enter a name to join a public waiting room, create a public room, or create a
+private room and share its six-character code. Public rooms appear in the lobby
+and accept any player; private rooms can only be joined with their code. Each
+match starts after a 10-second countdown when the second player joins. Use the color picker in the top-left
 corner to change your player and trail color.
 Both players can steer with either WASD or the arrow keys. Players move
 automatically across the outside of a 93.75-unit cube. Hold left/right to turn,
