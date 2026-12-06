@@ -12,9 +12,12 @@ docker run --rm -p 8000:8000 -v take-the-line-data:/data take-the-line
 Open `http://localhost:8000`. The container serves the frontend and API on port
 `8000`; `/healthz` is available for Kubernetes health probes. The leaderboard
 is stored in SQLite at `/data/leaderboard.sqlite3`; mount persistent storage at
-`/data` to retain scores when the container is replaced. Match state is stored
-in memory, so run a single replica unless game state is moved to a shared
-service.
+`/data` to retain scores when the container is replaced.
+
+Redis is included in Docker Compose and Kubernetes for Socket.IO cross-pod
+pub/sub. A scaled deployment should use sticky client sessions for each
+WebSocket connection. Match state is still process-local; use Redis-backed
+match state before expecting live matches to migrate freely between replicas.
 
 Enter a name to join a public waiting room, create a public room, or create a
 private room and share its six-character code. Public rooms appear in the lobby
@@ -33,7 +36,8 @@ scores are also available as JSON from `/api/leaderboard`. Set
 
 The same image can be published to a registry and used by a Kubernetes
 Deployment. `kubectl apply -f k8s/persistent-storage.yaml` creates a
-single-replica deployment backed by a 1Gi PersistentVolumeClaim; change the
-image or storage request to suit your cluster. SQLite supports one application
-replica at a time. `docker compose up --build` also runs the application with
-a named persistent volume.
+two-replica deployment with Redis-backed Socket.IO pub/sub and a 1Gi
+PersistentVolumeClaim; change the image or storage request to suit your
+cluster. SQLite leaderboard storage still requires a shared or external database
+for multiple application replicas. `docker compose up --build` runs the
+application and Redis with named persistent volumes.

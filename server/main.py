@@ -21,6 +21,7 @@ try:
         PLAYER_SPEED,
         ROOM_CODE_CHARACTERS,
         ROOM_CODE_LENGTH,
+        REDIS_URL,
         STATE_UPDATE_RATE,
         TICK_RATE,
         TURN_SPEED,
@@ -47,6 +48,7 @@ except ImportError:
         PLAYER_SPEED,
         ROOM_CODE_CHARACTERS,
         ROOM_CODE_LENGTH,
+        REDIS_URL,
         STATE_UPDATE_RATE,
         TICK_RATE,
         TURN_SPEED,
@@ -65,7 +67,15 @@ except ImportError:
     )
 
 fastapi_app = FastAPI()
-sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
+redis_url = os.environ.get("REDIS_URL", REDIS_URL)
+if redis_url:
+    sio = socketio.AsyncServer(
+        async_mode="asgi",
+        cors_allowed_origins="*",
+        client_manager=socketio.AsyncRedisManager(redis_url),
+    )
+else:
+    sio = socketio.AsyncServer(async_mode="asgi", cors_allowed_origins="*")
 frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 leaderboard = LeaderboardStore(
     os.environ.get(

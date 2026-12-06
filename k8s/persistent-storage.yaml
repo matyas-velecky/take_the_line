@@ -14,7 +14,7 @@ kind: Deployment
 metadata:
   name: take-the-line
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: take-the-line
@@ -32,6 +32,8 @@ spec:
           env:
             - name: LEADERBOARD_DB_PATH
               value: /data/leaderboard.sqlite3
+            - name: REDIS_URL
+              value: redis://take-the-line-redis:6379/0
           volumeMounts:
             - name: persistent-data
               mountPath: /data
@@ -60,3 +62,44 @@ spec:
       port: 80
       targetPort: http
   type: ClusterIP
+  sessionAffinity: ClientIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: take-the-line-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: take-the-line-redis
+  template:
+    metadata:
+      labels:
+        app: take-the-line-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:8-alpine
+          args: ["redis-server", "--appendonly", "yes"]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: redis
+          livenessProbe:
+            tcpSocket:
+              port: redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: take-the-line-redis
+spec:
+  selector:
+    app: take-the-line-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis

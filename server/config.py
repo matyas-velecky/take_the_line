@@ -17,3 +17,4 @@ ROOM_CODE_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 ALLOWED_KEYS = frozenset(
     ("a", "d", "w", "s", "arrowleft", "arrowright", "arrowup", "arrowdown")
 )
+REDIS_URL = None
